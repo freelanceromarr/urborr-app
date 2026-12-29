@@ -9,6 +9,7 @@ function day(d, year) {
   return Number(m[3]) + ' ' + MONTHS[m[2] - 1].slice(0, 3) + (year ? ' ' + m[1] : '') + (m[4] ? ', ' + m[4] : '');
 }
 function longDay(d) { var x = new Date(d + 'T00:00:00Z'); return WEEKDAYS[(x.getUTCDay() + 6) % 7] + ' ' + x.getUTCDate() + ' ' + MONTHS[x.getUTCMonth()] + ' ' + x.getUTCFullYear(); }
+function money(n) { return '\u09F3' + (Number(n) || 0).toLocaleString('en-US'); }
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
 function slug(s) { return String(s).toLowerCase().replace(/\s+/g, '-'); }
 function chip(status) { return '<span class="chip s-' + slug(status) + '">' + esc(status) + '</span>'; }
@@ -53,4 +54,21 @@ function openDialog(title, body) {
 function closeDialog() { var d = document.getElementById('dialog'); if (d.open) d.close(); d.innerHTML = ''; }
 function alertsScreen(s) {
   return '<section class="card"><h2>Alerts</h2>' + (s.alerts.length ? s.alerts.map(function (a) { return '<div class="row"><div><strong>' + esc(a.type) + (a.unread ? ' <span class="chip s-in-progress">New</span>' : '') + '</strong><div>' + esc(a.message) + '</div><div class="muted small">' + day(a.date) + '</div></div></div>'; }).join('') : '<p class="muted">No alerts yet.</p>') + '</section>';
+}
+
+/* One person's profile: the CEO sees everyone's, a member sees only their own. */
+function profileView(p) {
+  var x = p.stats, open = p.losses.filter(function (l) { return l.status === 'Owed'; }), done = p.losses.filter(function (l) { return l.status !== 'Owed'; }), late = p.tasks.filter(function (t) { return t.overdue; });
+  return '<section class="hero"><div><strong class="giant' + (x.owed ? ' owes' : '') + '">' + money(x.owed) + '</strong><div>' + (p.ceo ? 'owed by ' + esc(p.name) : 'you owe') + '</div></div><div class="grow"><p>' + (x.owed ? 'Each amount clears when the task is finished and approved, or when it is paid.' : 'Nothing is owed.') + '</p></div></section>' +
+    '<section class="stats">' + stat(x.tasks, 'Tasks') + stat(x.completed, 'Completed') + stat(late.length, 'Overdue', 1) + stat(x.average + '%', 'Average progress') + stat(x.onTime === null ? '-' : x.onTime + '%', 'On time') + stat(x.spent + ' h', 'Hours spent') + '</section>' +
+    '<section class="card"><h2>Money owed</h2>' + (open.length ? open.map(function (l) {
+      var t = p.tasks.filter(function (k) { return k.id === l.taskId; })[0];
+      return '<div class="row"><div class="grow"><strong>' + esc(l.title) + ': ' + money(l.balance) + '</strong>' + (l.paid ? '<div>' + money(l.paid) + ' of ' + money(l.amount) + ' paid</div>' : '') + '<div>' + esc(l.reason) + '</div><div class="muted small">Added ' + day(l.date) + '</div></div><div class="actions">' +
+        (p.ceo ? '<button type="button" class="btn" data-do="payLoss" data-id="' + esc(l.id) + '">Record payment</button><button type="button" class="btn plain" data-do="waiveLoss" data-id="' + esc(l.id) + '">Waive</button>' : t && t.status !== 'Pending Review' ? '<button type="button" class="btn" data-do="goProgress" data-id="' + esc(l.taskId) + '">Finish the task</button><span class="muted">or pay the CEO ' + money(l.balance) + '</span>' : '<span class="muted">' + (t ? 'Waiting for the CEO to review your work' : 'Pay the CEO ' + money(l.balance)) + '</span>') + '</div></div>';
+    }).join('') : '<p class="muted">Nothing owed.</p>') + '</section>' +
+    '<section class="card"><h2>Tasks</h2>' + table(['Task', 'Deadline', 'Status', 'Progress', 'Loss if not done', p.ceo ? 'Action' : ''], p.tasks.map(function (t) {
+      var charged = open.some(function (l) { return l.taskId === t.id; });
+      return [esc(t.title), '<span class="' + (t.overdue ? 'late' : '') + '">' + day(t.due) + (t.overdue ? ', overdue' : '') + '</span>', chip(t.status), '<b>' + t.pct + '%</b>' + bar(t.pct, t.status), t.loss ? money(t.loss) : '-', p.ceo && t.overdue && t.loss && !charged ? '<button type="button" class="btn danger" data-do="addLoss" data-id="' + esc(t.id) + '" data-member="' + esc(p.id) + '">Add loss</button>' : charged ? 'Loss added' : ''];
+    }), 'No tasks yet.') + '</section>' +
+    (done.length ? '<section class="card"><h2>Settled before</h2>' + table(['Task', 'Amount', 'Paid', 'Result', 'Date', 'Note'], done.map(function (l) { return [esc(l.title), money(l.amount), money(l.paid), esc(l.status), day(l.settled), esc(l.note || '-')]; })) + '</section>' : '');
 }

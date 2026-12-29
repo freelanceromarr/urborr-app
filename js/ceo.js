@@ -6,6 +6,18 @@ var CEO = {
   },
   filters: { status: '', category: '', priority: '', member: '' }, form: false, report: null, reportFilters: null,
 
+  profileId: null,
+  profile: function (s) {
+    var id = this.profileId, m = s.members.filter(function (x) { return x.id === id; })[0];
+    if (!m) return this.team(s);
+    return head(m.name, m.department + ', ' + m.email, '<a class="btn plain" href="#team">Back to team</a>') + profileView({ ceo: true, id: m.id, name: m.name, stats: m.stats, tasks: s.tasks.filter(function (t) { return t.memberIds.indexOf(m.id) >= 0; }), losses: s.losses.filter(function (l) { return l.memberId === m.id; }) });
+  },
+  nameLink: function (m) { return m.role === 'CEO' ? esc(m.name) : '<button type="button" class="link" data-do="openProfile" data-id="' + esc(m.id) + '">' + esc(m.name) + '</button>'; },
+  lossForm: function (s, t, memberId) {
+    var who = s.members.filter(function (m) { return t.memberIds.indexOf(m.id) >= 0; }).map(function (m) { return [m.id, m.name]; });
+    return '<form class="stack" data-submit="addLoss"><input type="hidden" name="taskId" value="' + esc(t.id) + '"><p><b>' + esc(t.title) + '</b> was due ' + day(t.due) + ' and is at ' + t.pct + '%.</p><div class="grid">' + select('Member', 'memberId', who, memberId) + input('Amount in taka (up to ' + money(t.loss) + ')', 'amount', t.loss, 'type="number" min="1" step="any" max="' + t.loss + '" required') + '</div>' + area('Reason', 'reason', 'The task was not done by the deadline.', 'required maxlength="1000"') + '<p class="muted">The member gets an email. The loss clears by itself if they finish the task and you approve it.</p><p class="error" role="alert"></p><div class="actions"><button class="btn danger">Add loss</button></div></form>';
+  },
+
   dashboard: function (s) {
     var c = s.counts, late = s.tasks.filter(function (t) { return t.overdue; }), waiting = s.requests.filter(function (r) { return r.status === 'Pending'; });
     var live = s.tasks.filter(function (t) { return t.status !== 'Cancelled'; }), shown = live.filter(function (t) { return t.status !== 'Completed'; }).concat(live.filter(function (t) { return t.status === 'Completed'; })).slice(0, 12);
@@ -17,9 +29,9 @@ var CEO = {
       '<section class="stats" aria-label="Task counts">' + stat(c.total, 'Total tasks') + stat(c.Available, 'Available') + stat(c.withOwner, 'Assigned') + stat(c['In Progress'], 'In progress') + stat(c['Pending Review'], 'Pending review') + stat(c['Revision Required'], 'Revision required') + stat(c.Completed, 'Completed') + stat(c.overdue, 'Overdue', 1) + '</section>' +
       '<div class="split"><section class="card wide"><h2>Progress by task</h2>' + (shown.length ? '<div class="lines">' + shown.map(function (t) { return '<div><span>' + esc(t.title) + '</span>' + bar(t.pct, t.status) + '<b>' + t.pct + '%</b></div>'; }).join('') + '</div><p class="legend"><span class="s-in-progress"><i></i>In progress</span><span class="s-pending-review"><i></i>Pending review</span><span class="s-revision-required"><i></i>Revision required</span><span class="s-completed"><i></i>Completed</span></p>' + (live.length > shown.length ? '<a href="#tasks">See all ' + live.length + ' tasks</a>' : '') : '<p class="muted">No tasks yet. Create the first one.</p>') + '</section>' +
       '<section class="card"><h2>Needs you</h2>' + (needs.length ? needs.map(function (n) { return '<div class="row"><div><strong>' + esc(n[0]) + '</strong><div class="' + (n[4] ? 'late' : 'muted') + '">' + esc(n[1]) + '</div><a href="#' + n[2] + '">' + esc(n[3]) + '</a></div></div>'; }).join('') : '<p class="muted">Nothing is waiting for you.</p>') + '</section></div>' +
-      '<section class="card"><h2>Team this week</h2>' + table(['Name', 'Available', 'Committed', 'Remaining', 'Tasks', 'Completed', 'Avg progress', 'In review', 'Spent', 'On time'], s.members.filter(function (m) { return m.role === 'Member' && m.status === 'Active'; }).map(function (m) {
+      '<section class="card"><h2>Team this week</h2>' + table(['Name', 'Available', 'Committed', 'Remaining', 'Tasks', 'Completed', 'Avg progress', 'In review', 'Spent', 'On time', 'Owes'], s.members.filter(function (m) { return m.role === 'Member' && m.status === 'Active'; }).map(function (m) {
         var k = m.capacity, x = m.stats;
-        return [esc(m.name), k.declared ? k.available + ' h' : 'Not set', k.committed + ' h', k.declared ? k.remaining + ' h' : '-', x.tasks, x.completed, x.average + '%', x.pending, x.spent + ' h', x.onTime === null ? '-' : x.onTime + '%'];
+        return [CEO.nameLink(m), k.declared ? k.available + ' h' : 'Not set', k.committed + ' h', k.declared ? k.remaining + ' h' : '-', x.tasks, x.completed, x.average + '%', x.pending, x.spent + ' h', x.onTime === null ? '-' : x.onTime + '%', '<span class="' + (x.owed ? 'late' : '') + '">' + money(x.owed) + '</span>'];
       }), 'No team members yet. Add them under Team and requests.') + '</section>';
   },
 
@@ -30,7 +42,7 @@ var CEO = {
     return '<form data-submit="' + (t ? 'updateTask' : 'createTask') + '" class="stack">' + (t ? '<input type="hidden" name="taskId" value="' + esc(t.id) + '">' : '') + '<div class="grid">' +
       input('Task title', 'title', x.title, 'required maxlength="150"') + input('Category', 'category', x.category, 'required maxlength="60" list="cats"') + '<datalist id="cats">' + options(Object.keys(cats)) + '</datalist>' +
       select('Priority', 'priority', ['High', 'Medium', 'Low'], x.priority) + input('Estimated hours', 'hours', x.hours, 'type="number" min="0.5" max="500" step="0.5" required') + input('Deadline', 'deadline', x.deadline, 'type="date" required' + (t ? '' : ' min="' + s.today + '"')) +
-      (!t || t.status === 'Available' ? select('Assign to', 'memberId', people, '') : '') + input('Required skills', 'skills', x.skills, 'maxlength="300"') + input('What must be delivered', 'requirements', x.requirements, 'required maxlength="2000"') + '</div>' +
+      (!t || t.status === 'Available' ? select('Assign to', 'memberId', people, '') : '') + input('Loss if not done, in taka (optional)', 'lossValue', x.loss || '', 'type="number" min="0" step="any" placeholder="500"') + input('Required skills', 'skills', x.skills, 'maxlength="300"') + input('What must be delivered', 'requirements', x.requirements, 'required maxlength="2000"') + '</div>' +
       area('Description', 'description', x.description, 'required maxlength="3000"') + '<label class="check"><input type="checkbox" name="collab"' + (x.collab ? ' checked' : '') + '>Let more than one member join this task</label><p class="error" role="alert"></p><div class="actions"><button class="btn">' + (t ? 'Save changes' : 'Create task') + '</button><button type="button" class="btn plain" data-do="' + (t ? 'closeDialog' : 'hideTaskForm') + '">Cancel</button></div></form>';
   },
   tasks: function (s) {
@@ -41,13 +53,13 @@ var CEO = {
       (this.form ? '<section class="card"><h2>New task</h2>' + this.taskForm(s) + '</section>' : '') +
       '<section class="card"><div class="grid tight" data-filters="ceo">' + select('Status', 'status', [['', 'All statuses'], 'Available', 'Assigned', 'In Progress', 'Pending Review', 'Revision Required', 'Completed', 'Cancelled', 'Overdue'], f.status) + select('Category', 'category', [['', 'All categories']].concat(Object.keys(cats)), f.category) + select('Priority', 'priority', [['', 'All priorities'], 'High', 'Medium', 'Low'], f.priority) + select('Member', 'member', [['', 'All members']].concat(s.members.filter(function (m) { return m.role === 'Member'; }).map(function (m) { return [m.id, m.name]; })), f.member) + '</div>' +
       table(['Task', 'Priority', 'Hours', 'Deadline', 'Member', 'Status', 'Progress'], list.map(function (t) {
-        return ['<button type="button" class="link" data-do="openTask" data-id="' + esc(t.id) + '">' + esc(t.title) + '</button><div class="muted small">' + esc(t.id) + ', ' + esc(t.category) + '</div>', esc(t.priority), t.hours + ' h', '<span class="' + (t.overdue ? 'late' : '') + '">' + day(t.due) + (t.overdue ? ', overdue' : '') + '</span>', esc(t.members || 'Not assigned'), chip(t.status), '<b>' + t.pct + '%</b>' + bar(t.pct, t.status)];
+        return ['<button type="button" class="link" data-do="openTask" data-id="' + esc(t.id) + '">' + esc(t.title) + '</button><div class="muted small">' + esc(t.id) + ', ' + esc(t.category) + (t.loss ? ', loss ' + money(t.loss) : '') + '</div>', esc(t.priority), t.hours + ' h', '<span class="' + (t.overdue ? 'late' : '') + '">' + day(t.due) + (t.overdue ? ', overdue' : '') + '</span>', esc(t.members || 'Not assigned'), chip(t.status), '<b>' + t.pct + '%</b>' + bar(t.pct, t.status)];
       }), s.tasks.length ? 'No tasks match these filters.' : 'No tasks yet.') + '</section>';
   },
   taskDialog: function (s, t, updates) {
     var open = ['Completed', 'Cancelled'].indexOf(t.status) < 0;
     return '<div class="stack"><div>' + chip(t.status) + ' <span class="muted">' + esc(t.id) + (t.members ? ', ' + esc(t.members) : '') + '</span></div>' + bar(t.pct, t.status, 1) +
-      (open ? this.taskForm(s, t) + '<div class="actions danger-zone"><button type="button" class="btn danger" data-do="cancelTask" data-id="' + esc(t.id) + '">Cancel this task</button>' + (t.status === 'Available' ? '<button type="button" class="btn danger" data-do="deleteTask" data-id="' + esc(t.id) + '">Delete</button>' : '') + '</div>' : '<p>' + esc(t.description) + '</p>') +
+      (open ? this.taskForm(s, t) + '<div class="actions danger-zone">' + (t.overdue && t.loss && t.memberIds.length ? '<button type="button" class="btn danger" data-do="addLoss" data-id="' + esc(t.id) + '">Add loss to member</button>' : '') + '<button type="button" class="btn danger" data-do="cancelTask" data-id="' + esc(t.id) + '">Cancel this task</button>' + (t.status === 'Available' ? '<button type="button" class="btn danger" data-do="deleteTask" data-id="' + esc(t.id) + '">Delete</button>' : '') + '</div>' : '<p>' + esc(t.description) + '</p>') +
       '<div><h3>Progress history</h3>' + historyList(updates) + '</div></div>';
   },
 
@@ -67,7 +79,7 @@ var CEO = {
     return head('Team and requests', plural(s.members.filter(function (m) { return m.status === 'Active'; }).length, 'active account') + ', ' + plural(waiting.length, 'request') + ' waiting') +
       '<section class="card"><h2>Requests</h2>' + (waiting.length ? waiting.map(function (r) { return '<div class="row"><div class="grow"><strong>' + esc(r.type) + ': ' + esc(r.title) + '</strong><div>' + esc(text[r.type](r)) + '</div><div class="muted">Reason: ' + esc(r.reason) + '</div></div><div class="actions"><button type="button" class="btn" data-do="decide" data-id="' + esc(r.id) + '" data-value="Approved">Approve</button><button type="button" class="btn plain" data-do="decide" data-id="' + esc(r.id) + '" data-value="Declined">Decline</button></div></div>'; }).join('') : '<p class="muted">No requests waiting.</p>') +
       (old.length ? '<details><summary>Earlier requests</summary>' + table(['Request', 'Member', 'Reason', 'Result'], old.map(function (r) { return [esc(r.type) + ': ' + esc(r.title), esc(r.member), esc(r.reason), esc(r.status)]; })) + '</details>' : '') + '</section>' +
-      '<section class="card"><h2>Members</h2>' + table(['Name', 'Email', 'Department', 'Role', 'Account', 'Next week', ''], s.members.map(function (m) { return [esc(m.name), esc(m.email), esc(m.department), m.role === 'CEO' ? 'CEO' : 'Team member', esc(m.status), m.role === 'CEO' ? '-' : m.nextWeek === null ? 'Not sent' : m.nextWeek + ' h', '<button type="button" class="link" data-do="editMember" data-id="' + esc(m.id) + '" aria-label="Edit ' + esc(m.name) + '">Edit</button>']; })) + '</section>' +
+      '<section class="card"><h2>Members</h2>' + table(['Name', 'Owes', 'Email', 'Department', 'Role', 'Account', 'Next week', ''], s.members.map(function (m) { return [CEO.nameLink(m), m.role === 'CEO' ? '-' : '<span class="' + (m.stats.owed ? 'late' : '') + '">' + money(m.stats.owed) + '</span>', esc(m.email), esc(m.department), m.role === 'CEO' ? 'CEO' : 'Team member', esc(m.status), m.role === 'CEO' ? '-' : m.nextWeek === null ? 'Not sent' : m.nextWeek + ' h', '<button type="button" class="link" data-do="editMember" data-id="' + esc(m.id) + '" aria-label="Edit ' + esc(m.name) + '">Edit</button>']; })) + '</section>' +
       '<section class="card"><h2>Add a member</h2><p class="muted">Only emails on this list can sign in.</p>' + this.memberForm() + '</section>';
   },
   memberForm: function (m) {
@@ -88,8 +100,8 @@ var CEO = {
       '<p class="muted small">Includes tasks created or completed between these dates. Cancelled tasks are left out of the progress figures.</p>');
   },
   csv: function () {
-    var r = this.report, rows = [['URBORR report', this.reportFilters.from + ' to ' + this.reportFilters.to], [], ['Total tasks', r.counts.total], ['Completed', r.counts.Completed], ['Overdue', r.counts.overdue], ['Average progress %', r.progress.average], ['Weighted progress %', r.progress.weighted], [], ['Member', 'Department', 'Tasks', 'Completed', 'Average progress %', 'Hours spent', 'On time %']];
-    r.members.forEach(function (m) { rows.push([m.name, m.department, m.tasks, m.completed, m.average, m.spent, m.onTime === null ? '' : m.onTime]); });
+    var r = this.report, rows = [['URBORR report', this.reportFilters.from + ' to ' + this.reportFilters.to], [], ['Total tasks', r.counts.total], ['Completed', r.counts.Completed], ['Overdue', r.counts.overdue], ['Average progress %', r.progress.average], ['Weighted progress %', r.progress.weighted], [], ['Member', 'Department', 'Tasks', 'Completed', 'Average progress %', 'Hours spent', 'On time %', 'Owes now (taka)']];
+    r.members.forEach(function (m) { rows.push([m.name, m.department, m.tasks, m.completed, m.average, m.spent, m.onTime === null ? '' : m.onTime, m.owed]); });
     rows.push([], ['Task ID', 'Task', 'Category', 'Priority', 'Estimated hours', 'Created', 'Deadline', 'Status', 'Progress %', 'Member']);
     r.tasks.forEach(function (t) { rows.push([t.id, t.title, t.category, t.priority, t.hours, t.created, t.due, t.status, t.pct, t.members]); });
     return '\ufeff' + rows.map(function (x) { return x.map(function (v) { var c = String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(c)) c = "'" + c; return '"' + c.replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');

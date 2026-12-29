@@ -33,8 +33,9 @@ async function signIn(r) {
 /* ---- Drawing the page ---- */
 function render(keepScroll) {
   var R = role(), nav = R.nav(S), name = location.hash.slice(1);
-  if (!nav.some(function (n) { return n[0] === name; })) name = nav[0][0];
-  var links = function (short) { return nav.map(function (n) { return '<a href="#' + n[0] + '"' + (n[0] === name ? ' aria-current="page"' : '') + '><span>' + esc(short ? n[3] || n[1] : n[1]) + '</span>' + (n[2] ? '<em>' + n[2] + '</em>' : '') + '</a>'; }).join(''); };
+  if (!nav.some(function (n) { return n[0] === name; }) && !(R === CEO && name === 'profile')) name = nav[0][0];
+  var current = R === CEO && name === 'profile' ? 'team' : name;
+  var links = function (short) { return nav.map(function (n) { return '<a href="#' + n[0] + '"' + (n[0] === current ? ' aria-current="page"' : '') + '><span>' + esc(short ? n[3] || n[1] : n[1]) + '</span>' + (n[2] ? '<em>' + n[2] + '</em>' : '') + '</a>'; }).join(''); };
   app.innerHTML = '<div class="shell"><aside><div class="logo"><div class="brand">URBORR</div><small>Team tasks</small></div><nav aria-label="Main">' + links() + '</nav><div class="who"><strong>' + esc(S.me.name) + '</strong><button type="button" class="link" data-do="signOut">Sign out</button></div></aside><main id="main">' + R[name](S) + '</main><nav class="bottom" aria-label="Main, phone">' + links(1) + '</nav></div>';
   if (!keepScroll || name !== screenNow) window.scrollTo(0, 0);
   screenNow = name;
@@ -85,10 +86,14 @@ var DO = {
   openTask: async function (b) {
     try { var d = (await API.call('taskDetails', { taskId: b.dataset.id })).result; openDialog(d.task.title, CEO.taskDialog(S, d.task, d.updates)); } catch (e) { problem(e); }
   },
-  cancelTask: function (b) { confirmBox('Cancel this task?', 'It leaves the progress totals and the member is told. Its history stays.', 'cancelTask', b.dataset.id, 'Cancel this task'); },
+  cancelTask: function (b) { confirmBox('Cancel this task?', 'It leaves the progress totals and the member is told. Its history stays, and any unpaid loss for it is waived.', 'cancelTask', b.dataset.id, 'Cancel this task'); },
   deleteTask: function (b) { confirmBox('Delete this task?', 'This removes the task for good. You cannot undo it.', 'deleteTask', b.dataset.id, 'Delete task'); },
   decide: function (b) { save('decideRequest', { requestId: b.dataset.id, decision: b.dataset.value }, null, b); },
   editMember: function (b) { var m = byId(S.members, b.dataset.id); openDialog('Edit ' + m.name, CEO.memberForm(m)); },
+  openProfile: function (b) { CEO.profileId = b.dataset.id; if (screenNow === 'profile') render(); else location.hash = 'profile'; },
+  addLoss: function (b) { openDialog('Add a loss', CEO.lossForm(S, byId(S.tasks, b.dataset.id), b.dataset.member)); },
+  payLoss: function (b) { var l = byId(S.losses, b.dataset.id); openDialog('Record a payment', '<form class="stack" data-submit="settleLoss"><input type="hidden" name="lossId" value="' + esc(l.id) + '"><input type="hidden" name="how" value="pay"><p>Only record money you have already received. If it is paid in full, the member no longer has to do <b>' + esc(l.title) + '</b> and the task goes back to the board.</p>' + input('Amount received in taka (owed ' + money(l.balance) + ')', 'amount', l.balance, 'type="number" min="0.01" step="any" max="' + l.balance + '" required') + input('Note (optional)', 'note', '', 'maxlength="1000" placeholder="bKash, 5 January"') + '<p class="error" role="alert"></p><div class="actions"><button class="btn">Record payment</button></div></form>'); },
+  waiveLoss: function (b) { var l = byId(S.losses, b.dataset.id); openDialog('Waive this loss', '<form class="stack" data-submit="settleLoss"><input type="hidden" name="lossId" value="' + esc(l.id) + '"><input type="hidden" name="how" value="waive"><p>The member will no longer owe ' + money(l.balance) + ' for <b>' + esc(l.title) + '</b>. They still have the task.</p>' + area('Reason', 'note', '', 'required maxlength="1000"') + '<p class="error" role="alert"></p><div class="actions"><button class="btn">Waive loss</button></div></form>'); },
   exportReport: function () {
     var a = document.createElement('a'), url = URL.createObjectURL(new Blob([CEO.csv()], { type: 'text/csv;charset=utf-8' }));
     a.href = url; a.download = 'urborr-report-' + CEO.reportFilters.from + '-to-' + CEO.reportFilters.to + '.csv'; a.click();
