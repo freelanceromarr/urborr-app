@@ -6,6 +6,7 @@ var CEO = {
   },
   filters: { status: '', category: '', priority: '', member: '' }, form: false, report: null, reportFilters: null,
 
+  teamwork: function (s) { return head('Team progress', 'This is what every member sees', '<a class="btn plain" href="#dashboard">Back to dashboard</a>') + teamView(s); },
   profileId: null,
   profile: function (s) {
     var id = this.profileId, m = s.members.filter(function (x) { return x.id === id; })[0];
@@ -29,7 +30,7 @@ var CEO = {
       '<section class="stats" aria-label="Task counts">' + stat(c.total, 'Total tasks') + stat(c.Available, 'Available') + stat(c.withOwner, 'Assigned') + stat(c['In Progress'], 'In progress') + stat(c['Pending Review'], 'Pending review') + stat(c['Revision Required'], 'Revision required') + stat(c.Completed, 'Completed') + stat(c.overdue, 'Overdue', 1) + '</section>' +
       '<div class="split"><section class="card wide"><h2>Progress by task</h2>' + (shown.length ? '<div class="lines">' + shown.map(function (t) { return '<div><span>' + esc(t.title) + '</span>' + bar(t.pct, t.status) + '<b>' + t.pct + '%</b></div>'; }).join('') + '</div><p class="legend"><span class="s-in-progress"><i></i>In progress</span><span class="s-pending-review"><i></i>Pending review</span><span class="s-revision-required"><i></i>Revision required</span><span class="s-completed"><i></i>Completed</span></p>' + (live.length > shown.length ? '<a href="#tasks">See all ' + live.length + ' tasks</a>' : '') : '<p class="muted">No tasks yet. Create the first one.</p>') + '</section>' +
       '<section class="card"><h2>Needs you</h2>' + (needs.length ? needs.map(function (n) { return '<div class="row"><div><strong>' + esc(n[0]) + '</strong><div class="' + (n[4] ? 'late' : 'muted') + '">' + esc(n[1]) + '</div><a href="#' + n[2] + '">' + esc(n[3]) + '</a></div></div>'; }).join('') : '<p class="muted">Nothing is waiting for you.</p>') + '</section></div>' +
-      '<section class="card"><h2>Team this week</h2>' + table(['Name', 'Available', 'Committed', 'Remaining', 'Tasks', 'Completed', 'Avg progress', 'In review', 'Spent', 'On time', 'Owes'], s.members.filter(function (m) { return m.role === 'Member' && m.status === 'Active'; }).map(function (m) {
+      '<section class="card"><div class="between"><h2>Team this week</h2><a href="#teamwork">See team progress</a></div>' + table(['Name', 'Available', 'Committed', 'Remaining', 'Tasks', 'Completed', 'Avg progress', 'In review', 'Spent', 'On time', 'Owes'], s.members.filter(function (m) { return m.role === 'Member' && m.status === 'Active'; }).map(function (m) {
         var k = m.capacity, x = m.stats;
         return [CEO.nameLink(m), k.declared ? k.available + ' h' : 'Not set', k.committed + ' h', k.declared ? k.remaining + ' h' : '-', x.tasks, x.completed, x.average + '%', x.pending, x.spent + ' h', x.onTime === null ? '-' : x.onTime + '%', '<span class="' + (x.owed ? 'late' : '') + '">' + money(x.owed) + '</span>'];
       }), 'No team members yet. Add them under Team and requests.') + '</section>';

@@ -72,3 +72,16 @@ function profileView(p) {
     }), 'No tasks yet.') + '</section>' +
     (done.length ? '<section class="card"><h2>Settled before</h2>' + table(['Task', 'Amount', 'Paid', 'Result', 'Date', 'Note'], done.map(function (l) { return [esc(l.title), money(l.amount), money(l.paid), esc(l.status), day(l.settled), esc(l.note || '-')]; })) + '</section>' : '');
 }
+
+/* Everyone's work progress. All members can see this page. */
+function teamView(s) {
+  var list = (s.team || []).slice().sort(function (a, b) { return a.id === s.me.id ? -1 : b.id === s.me.id ? 1 : a.name < b.name ? -1 : 1; });
+  if (!list.length) return '<section class="card"><p class="muted">No team members yet.</p></section>';
+  return '<div class="team">' + list.map(function (m) {
+    return '<section class="card stack"><div><h2 class="big">' + esc(m.name) + (m.id === s.me.id ? ' (you)' : '') + '</h2><p class="muted">' + esc(m.department) + '</p></div><div class="pct">' + bar(m.average, 'In Progress', 1) + '<b>' + m.average + '%</b></div>' +
+      '<p class="sums"><span><b>' + m.completed + '</b> of ' + m.total + ' completed</span><span class="' + (m.overdue ? 'late' : '') + '"><b>' + m.overdue + '</b> overdue</span><span><b>' + (m.onTime === null ? '-' : m.onTime + '%') + '</b> on time</span></p>' +
+      (m.tasks.length ? '<div>' + m.tasks.map(function (t) {
+        return '<div class="work"><div class="between"><strong>' + esc(t.title) + '</strong>' + chip(t.status) + '</div><div class="pct">' + bar(t.pct, t.status) + '<b>' + t.pct + '%</b></div><div class="small ' + (t.overdue ? 'late' : 'muted') + '">Due ' + day(t.due) + (t.overdue ? ', overdue' : '') + '</div></div>';
+      }).join('') + '</div>' : '<p class="muted">No tasks yet.</p>') + '</section>';
+  }).join('') + '</div>';
+}

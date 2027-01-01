@@ -1,9 +1,10 @@
 'use strict';
 var MEMBER = {
-  nav: function (s) { return [['home', 'My work'], ['board', 'Task board', s.board.length, 'Board'], ['progress', 'Update progress', 0, 'Progress'], ['hours', 'My hours', 0, 'Hours'], ['profile', 'My profile', 0, 'Profile'], ['alerts', 'Alerts', s.alerts.filter(function (a) { return a.unread; }).length]]; },
+  nav: function (s) { return [['home', 'My work'], ['board', 'Task board', s.board.length, 'Board'], ['progress', 'Update progress', 0, 'Progress'], ['hours', 'My hours', 0, 'Hours'], ['team', 'Team progress', 0, 'Team'], ['profile', 'My profile', 0, 'Profile'], ['alerts', 'Alerts', s.alerts.filter(function (a) { return a.unread; }).length]]; },
   filters: { category: '', priority: '', hours: '', deadline: '' }, taskId: null, week: null,
   active: function (s) { return s.tasks.filter(function (t) { return ['Assigned', 'In Progress', 'Revision Required', 'Pending Review'].indexOf(t.status) >= 0; }); },
 
+  team: function (s) { return head('Team progress', 'What everyone is working on. All members can see this page.') + teamView(s); },
   profile: function (s) { return head('My profile', s.me.name + ', ' + s.me.department) + profileView({ ceo: false, name: s.me.name, stats: s.stats, tasks: s.tasks, losses: s.losses }); },
 
   home: function (s) {

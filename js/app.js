@@ -33,10 +33,10 @@ async function signIn(r) {
 /* ---- Drawing the page ---- */
 function render(keepScroll) {
   var R = role(), nav = R.nav(S), name = location.hash.slice(1);
-  if (!nav.some(function (n) { return n[0] === name; }) && !(R === CEO && name === 'profile')) name = nav[0][0];
-  var current = R === CEO && name === 'profile' ? 'team' : name;
-  var links = function (short) { return nav.map(function (n) { return '<a href="#' + n[0] + '"' + (n[0] === current ? ' aria-current="page"' : '') + '><span>' + esc(short ? n[3] || n[1] : n[1]) + '</span>' + (n[2] ? '<em>' + n[2] + '</em>' : '') + '</a>'; }).join(''); };
-  app.innerHTML = '<div class="shell"><aside><div class="logo"><div class="brand">URBORR</div><small>Team tasks</small></div><nav aria-label="Main">' + links() + '</nav><div class="who"><strong>' + esc(S.me.name) + '</strong><button type="button" class="link" data-do="signOut">Sign out</button></div></aside><main id="main">' + R[name](S) + '</main><nav class="bottom" aria-label="Main, phone">' + links(1) + '</nav></div>';
+  if (!nav.some(function (n) { return n[0] === name; }) && !(R === CEO && (name === 'profile' || name === 'teamwork'))) name = nav[0][0];
+  var current = R === CEO && name === 'profile' ? 'team' : name === 'teamwork' ? 'dashboard' : name;
+  var links = function (short) { return nav.filter(function (n) { return !short || n[0] !== 'alerts'; }).map(function (n) { return '<a href="#' + n[0] + '"' + (n[0] === current ? ' aria-current="page"' : '') + '><span>' + esc(short ? n[3] || n[1] : n[1]) + '</span>' + (n[2] ? '<em>' + n[2] + '</em>' : '') + '</a>'; }).join(''); };
+  app.innerHTML = '<div class="shell"><aside><div class="logo"><div class="brand">URBORR</div><small>Team tasks</small></div><nav aria-label="Main">' + links() + '</nav><div class="who">' + nav.filter(function (n) { return n[0] === 'alerts'; }).map(function (n) { return '<a class="bell" href="#alerts">Alerts' + (n[2] ? ' (' + n[2] + ')' : '') + '</a>'; }).join('') + '<strong>' + esc(S.me.name) + '</strong><button type="button" class="link" data-do="signOut">Sign out</button></div></aside><main id="main">' + R[name](S) + '</main><nav class="bottom" aria-label="Main, phone">' + links(1) + '</nav></div>';
   if (!keepScroll || name !== screenNow) window.scrollTo(0, 0);
   screenNow = name;
   if (R === CEO && name === 'reports' && !CEO.report) loadReport();
