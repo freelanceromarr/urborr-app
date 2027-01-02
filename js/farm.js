@@ -2,7 +2,7 @@
 /* The Farm section. Its data comes from the Crop Cycles sheet, not from the team sheet. */
 var FARM = {
   data: null, at: 0, error: '', f: null, crop: null, kind: 'farmCost', pendingCrop: '',
-  blank: function () { return { sel: [], season: '', from: '', to: '', cat: '', share: true, price: '' }; },
+  blank: function () { return { sel: [], season: '', from: '', to: '', cat: '', share: true }; },
   waiting: function () { return this.data && this.data.full ? this.data.costs.filter(function (c) { return c.s === 'Pending'; }) : []; },
   nav: function (s) {
     if (!s.me.farm) return [['farm-add', 'Add entry']];
@@ -75,32 +75,31 @@ var FARM = {
       '<div class="split"><section class="card wide"><div class="between wrap"><h2>Cost and sales by month</h2><p class="legend flat"><span class="k-cost"><i></i>Cost</span><span class="k-sale"><i></i>Sales</span></p></div><div class="scroll" tabindex="0" role="region" aria-label="Cost and sales by month"><div class="months">' + months.map(function (m) { return '<div><div class="pair"><i class="k-cost" style="height:' + Math.round(m.c / top * 150) + 'px"></i><i class="k-sale" style="height:' + Math.round(m.i / top * 150) + 'px"></i></div><b>' + name(m.m) + '</b><span>' + taka(m.c) + '</span><span class="ok-text">' + taka(m.i) + '</span></div>'; }).join('') + '</div></div></section>' +
       '<section class="card"><h2>What this tells you</h2>' + T.findings(rows, cats, { cost: cost, sold: sold, kg: kg, avg: avg, whole: whole }).map(function (t) { return '<p class="find">' + esc(t) + '</p>'; }).join('') + '</section></div>' +
       '<section class="card"><h2>Cost by category</h2>' + (cats.length ? '<div class="lines four">' + cats.map(function (c) { return '<div><span>' + esc(c.k) + '</span><div class="thin"><i style="width:' + Math.max(1, Math.round(c.a / cats[0].a * 100)) + '%"></i></div><b>' + taka(c.a) + '</b><em>' + Math.round(c.a / cost * 100) + '%</em></div>'; }).join('') + '</div>' : '<p class="muted">No costs match these filters.</p>') + '</section>' +
-      T.breakEven(s, rows.map(function (r) { return r.crop; })) +
-      '<section class="card"><h2>Compare crops</h2>' + table(['Crop', 'Cost', 'Sold', 'Profit or loss', 'Harvest', 'Cost per kg', 'Price per kg', 'Break-even price', 'Budget used'].concat(land ? ['Profit per decimal'] : []), rows.map(function (r) {
-        return ['<button type="button" class="link" data-do="farmOpen" data-id="' + esc(r.crop.id) + '">' + esc(T.title(r.crop)) + '</button>', taka(r.cost), taka(r.sold), f.cat ? '-' : result(r.res), r.kg ? kilo(r.kg) : '-', r.kg && !f.cat ? taka(r.cost / r.kg) : '-', r.kg ? taka(r.sold / r.kg) : '-', r.crop.harvest ? rate(T.plan(r.crop).price) : '-', r.budget && whole ? Math.round(r.direct / r.budget * 100) + '%' : '-'].concat(land ? [r.crop.land && !f.cat ? result(r.res / r.crop.land) : '-'] : []);
+      T.calculator(on) +
+      '<section class="card"><h2>Compare crops</h2>' + table(['Crop', 'Cost', 'Sold', 'Profit or loss', 'Harvest', 'Cost per kg', 'Price per kg', 'Budget used'].concat(land ? ['Profit per decimal'] : []), rows.map(function (r) {
+        return ['<button type="button" class="link" data-do="farmOpen" data-id="' + esc(r.crop.id) + '">' + esc(T.title(r.crop)) + '</button>', taka(r.cost), taka(r.sold), f.cat ? '-' : result(r.res), r.kg ? kilo(r.kg) : '-', r.kg && !f.cat ? taka(r.cost / r.kg) : '-', r.kg ? taka(r.sold / r.kg) : '-', r.budget && whole ? Math.round(r.direct / r.budget * 100) + '%' : '-'].concat(land ? [r.crop.land && !f.cat ? result(r.res / r.crop.land) : '-'] : []);
       }), 'No crops match these filters.') + '</section>';
   },
-  /* Break-even price = everything the crop is expected to cost / everything it is expected to give.
-     Expected cost: the budget, or the money already spent if that is more, plus its share of farm costs so far. */
-  plan: function (c) {
-    var t = this.totals(c, this.blank()), cost = Math.max(t.direct, t.budget) + t.share, left = c.harvest - t.kg;
-    return { crop: c, kg: c.harvest, cost: cost, budget: t.budget, over: t.direct > t.budget, soldKg: t.kg, sold: t.sold, left: left, price: c.harvest ? cost / c.harvest : 0, rest: left > 0 ? Math.max(0, (cost - t.sold) / left) : 0 };
-  },
-  setHarvest: function (s, c) { return s.me.role === 'CEO' ? '<button type="button" class="btn' + (c.harvest ? ' plain' : '') + '" data-do="farmSetHarvest" data-id="' + esc(c.id) + '">' + (c.harvest ? 'Change projected harvest' : 'Set projected harvest') + '</button>' : ''; },
-  breakEven: function (s, crops) {
-    var T = this, why = 'Expected cost divided by projected harvest. Expected cost is the budget, or what is already spent if that is more, plus the share of farm costs so far. It always covers the whole crop, so the month and category filters do not change it.';
+  /* Break-even calculator. What you type stays only on this page: nothing is saved to the sheet. */
+  calc: {}, calcCrop: '',
+  startCost: function (c) { var t = this.totals(c, this.blank()); return { cost: Math.round(Math.max(t.direct, t.budget) + t.share), spent: t.cost, budget: t.budget, share: t.share }; },
+  typed: function (c) { return this.calc[c.id] || (this.calc[c.id] = { cost: String(this.startCost(c).cost), kg: c.harvest ? String(c.harvest) : '', price: '' }); },
+  calculator: function (crops) {
+    var T = this;
     if (!crops.length) return '';
-    if (crops.length > 1) return '<section class="card"><h2>Break-even price</h2>' + table(['Crop', 'Price per kg', 'Projected harvest', 'Expected cost', 'Needed for the kg left'], crops.map(function (c) { var p = T.plan(c); return ['<button type="button" class="link" data-do="farmAnalyse" data-id="' + esc(c.id) + '">' + esc(T.title(c)) + '</button>', p.kg ? '<b>' + rate(p.price) + '</b>' : '-', p.kg ? kilo(p.kg) : s.me.role === 'CEO' ? '<button type="button" class="link" data-do="farmSetHarvest" data-id="' + esc(c.id) + '" aria-label="Set projected harvest for ' + esc(T.title(c)) + '">Set</button>' : 'Not set', taka(p.cost), !p.kg || !p.soldKg ? '-' : p.left > 0 ? (p.rest ? rate(p.rest) : 'Costs covered') : 'All sold']; })) + '<p class="muted small gap">' + why + '</p></section>';
-    var p = T.plan(crops[0]);
-    if (!p.kg) return '<section class="card stack"><h2>Break-even price</h2><p>Set how many kg you expect from ' + esc(T.title(p.crop)) + ' in total. The price you must sell at is then worked out from its expected cost of ' + taka(p.cost) + '.</p><div class="actions">' + T.setHarvest(s, p.crop) + '</div></section>';
-    return '<section class="card stack"><h2>Break-even price</h2><div><strong class="giant dark">' + rate(p.price) + '</strong><div>per kg, if you harvest ' + kilo(p.kg) + ' in total</div></div>' +
-      facts([['Expected cost', taka(p.cost)], ['Based on', !p.budget ? 'Money spent so far' : p.over ? 'Money spent, already over budget' : 'Budget'], ['Projected harvest', kilo(p.kg)], ['Sold so far', p.soldKg ? kilo(p.soldKg) + ' for ' + taka(p.sold) : 'Nothing yet']]) +
-      (p.soldKg ? '<p class="big-line">' + (p.left <= 0 ? 'You have sold more than the projected harvest. Raise the projection if more is coming.' : p.rest ? 'The ' + kilo(p.left) + ' still to sell must bring at least ' + rate(p.rest) + ' per kg.' : 'Costs are already covered. Everything you still sell is profit.') + '</p>' : '') +
-      (p.budget ? '' : '<p class="note">This crop has no budget, so only money already spent is counted. The real break-even price will be higher if more costs come.</p>') +
-      (p.left > 0 ? '<div class="grid">' + input('If you sell the rest at this price per kg, in taka', 'price', T.f.price === '' ? Math.ceil(p.rest || p.price) : T.f.price, 'type="number" min="0" step="any" data-crop="' + esc(p.crop.id) + '"') + '</div><p class="big-line" id="even" role="status">' + T.outcome(p, T.f.price === '' ? Math.ceil(p.rest || p.price) : Number(T.f.price)) + '</p>' : '') +
-      '<div class="actions">' + T.setHarvest(s, p.crop) + '</div><p class="muted small">' + why + '</p></section>';
+    var c = crops.filter(function (x) { return x.id === T.calcCrop; })[0] || crops[0], v = T.typed(c), n = T.startCost(c);
+    return '<section class="card stack" id="calc" data-crop="' + esc(c.id) + '"><div><h2 class="big">Break-even calculator' + (crops.length > 1 ? '' : ': ' + esc(T.title(c))) + '</h2><p class="muted">Type your numbers and see the result. Nothing here is saved.</p></div>' +
+      (crops.length > 1 ? '<div class="pick" data-filters="farm-calc">' + select('Crop', 'calcCrop', crops.map(function (x) { return [x.id, T.title(x)]; }), c.id) + '</div>' : '') +
+      '<div class="grid">' + [['Total cost, in taka', 'cost', '30000'], ['Projected harvest, in kg', 'kg', '600'], ['Selling price per kg, in taka', 'price', '60']].map(function (f) { return input(f[0], 'calc_' + f[1], v[f[1]], 'type="number" min="0" step="any" inputmode="decimal" placeholder="' + f[2] + '"'); }).join('') + '</div>' +
+      '<p class="muted small">Total cost starts at ' + taka(n.cost) + ': the ' + (n.budget && n.budget + n.share >= n.spent ? 'budget of ' + taka(n.budget) : 'money spent so far, ' + taka(n.spent - n.share)) + ' plus ' + taka(n.share) + ' share of farm costs. Change it to the full cost you expect.</p>' +
+      '<div class="calc-out" id="calcout" role="status">' + T.answers(v) + '</div><div><button type="button" class="btn plain" data-do="farmCalcReset" data-id="' + esc(c.id) + '">Start again</button></div></section>';
   },
-  outcome: function (p, price) { var end = p.sold + p.left * price - p.cost; return 'The crop ends with ' + (Math.round(end) < 0 ? 'a loss of ' : 'a profit of ') + taka(Math.abs(end)) + '.'; },
+  answers: function (v) {
+    var cost = Number(v.cost) || 0, kg = Number(v.kg) || 0, price = Number(v.price) || 0, end = kg * price - cost, box = function (big, text, cls) { return '<div><b class="' + (cls || '') + '">' + big + '</b><span>' + text + '</span></div>'; };
+    return box(cost > 0 && kg > 0 ? rate(cost / kg) : '-', cost > 0 && kg > 0 ? 'break-even price per kg' : 'break-even price: enter the cost and harvest') +
+      box(cost > 0 && price > 0 ? kilo(Math.ceil(cost / price - 1e-9)) : '-', cost > 0 && price > 0 ? 'must be sold at ' + '\u09F3' + price.toLocaleString('en-US') + ' to cover the cost' : 'kg you must sell: enter a selling price') +
+      box(cost > 0 && kg > 0 && price > 0 ? taka(Math.abs(end)) : '-', cost > 0 && kg > 0 && price > 0 ? (Math.round(end) < 0 ? 'loss' : 'profit') + ' if you sell all ' + kilo(kg) + ' at ' + '\u09F3' + price.toLocaleString('en-US') : 'profit or loss: enter all three numbers', cost > 0 && kg > 0 && price > 0 ? (Math.round(end) < 0 ? 'late' : 'ok-text') : '');
+  },
   findings: function (rows, cats, x) {
     var T = this, f = T.f, out = [], best = rows[0], worst = rows[rows.length - 1], ids = rows.map(function (r) { return r.crop.id; }), has = function (c) { return ids.indexOf(c.c) >= 0; };
     if (!rows.length) return ['Choose a crop to see its figures.'];
@@ -138,7 +137,7 @@ var FARM = {
     var r = T.totals(c, T.blank()), boss = s.me.role === 'CEO', latest = d.costs.filter(function (x) { return x.c === c.id; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 8), sales = r.sales.slice().sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 8);
     var tasks = s.tasks.filter(function (t) { return String(t.category).toLowerCase() === c.name.toLowerCase() && t.status !== 'Cancelled'; });
     return head(T.title(c), c.id + ', ' + c.season + ' ' + c.year + (c.start ? '. Started ' + day(c.start) + ', ' + T.days(c) + (c.end ? ' in total' : ' ago') : ''), '<div class="actions"><button type="button" class="btn plain" data-do="farmAnalyse" data-id="' + esc(c.id) + '">Analyse</button>' + (boss ? '<a class="btn" href="#farm-add">Add entry</a>' : '') + '</div>') +
-      '<section class="stats">' + stat(c.status || '-', 'Stage') + stat(taka(r.direct), 'Spent on this crop') + stat(taka(r.share), 'Share of farm costs') + stat(taka(r.sold), 'Sold') + stat(taka(r.res, 1), r.res >= 0 ? 'Profit' : 'Loss so far', r.res < 0) + stat(r.budget ? Math.round(r.direct / r.budget * 100) + '%' : '-', 'Budget used') + '</section>' + T.breakEven(s, [c]) +
+      '<section class="stats">' + stat(c.status || '-', 'Stage') + stat(taka(r.direct), 'Spent on this crop') + stat(taka(r.share), 'Share of farm costs') + stat(taka(r.sold), 'Sold') + stat(taka(r.res, 1), r.res >= 0 ? 'Profit' : 'Loss so far', r.res < 0) + stat(r.budget ? Math.round(r.direct / r.budget * 100) + '%' : '-', 'Budget used') + '</section>' + T.calculator([c]) +
       '<div class="split"><section class="card wide"><h2>Budget by category</h2>' + table(['Category', 'Budget', 'Spent', 'Left', 'Used'], T.budget(c).map(function (b) { var p = b.b ? Math.round(b.a / b.b * 100) : 0; return [esc(b.k), b.b ? taka(b.b) : '-', taka(b.a), !b.b ? '-' : b.a > b.b ? '<span class="late">' + taka(b.a - b.b) + ' over</span>' : taka(b.b - b.a), b.b ? '<b>' + p + '%</b>' + meter(p) : 'No budget']; }), 'No costs or budget yet.') + '</section>' +
       '<div class="stack"><section class="card"><h2>Work on this crop</h2>' + (tasks.length ? tasks.slice(0, 6).map(function (t) { return '<div class="work"><div class="between"><strong>' + esc(t.title) + '</strong>' + chip(t.status) + '</div><div class="pct">' + bar(t.pct, t.status) + '<b>' + t.pct + '%</b></div></div>'; }).join('') : '<p class="muted">No tasks use the category ' + esc(c.name) + ' yet.</p>') + (boss ? '<p class="gap"><button type="button" class="btn plain" data-do="farmTask" data-name="' + esc(c.name) + '">Create task for ' + esc(c.name) + '</button></p>' : '') + '</section>' +
       '<section class="card"><h2>Latest sales</h2>' + (sales.length ? sales.map(function (x) { return '<div class="row"><div><strong>' + esc(x.b) + '</strong><div class="muted small">' + day(x.d) + ', ' + kilo(x.kg) + (x.p && x.p !== 'Paid' ? ', ' + esc(x.p) : '') + '</div></div><b>' + taka(x.a) + '</b></div>'; }).join('') : '<p class="muted">Nothing sold yet.</p>') + '</section></div></div>' +
@@ -202,7 +201,7 @@ var FARM_DO = {
   farmPick: function (b) {
     var f = FARM.f, id = b.dataset.id, i = f.sel.indexOf(id);
     if (!id) f.sel = []; else if (i < 0) f.sel.push(id); else f.sel.splice(i, 1);
-    f.price = ''; render(true);
+    render(true);
     var again = document.querySelector('[data-do=farmPick][data-id="' + id + '"]'); if (again) again.focus();
   },
   farmClear: function () { FARM.f = FARM.blank(); render(true); },
@@ -211,14 +210,15 @@ var FARM_DO = {
   farmKind: function (b) { FARM.kind = b.dataset.id; render(true); },
   farmAddInvest: function () { FARM.kind = 'farmInvest'; location.hash = 'farm-add'; },
   farmTask: function (b) { CEO.form = true; CEO.draft = b.dataset.name; location.hash = 'tasks'; },
-  farmSetHarvest: function (b) { var c = FARM.data.cycles.filter(function (x) { return x.id === b.dataset.id; })[0], p = FARM.plan(c); openDialog('Projected harvest: ' + FARM.title(c), '<form class="stack" data-submit="farmHarvest"><input type="hidden" name="id" value="' + esc(c.id) + '">' + input('Total kg you expect from this crop', 'kg', c.harvest || '', 'type="number" min="1" step="any" required placeholder="600"') + '<p class="muted">Count the whole crop, including the ' + kilo(p.soldKg) + ' already sold.</p><p class="error" role="alert"></p><div class="actions"><button class="btn">Save harvest</button></div></form>'); },
+  farmCalcReset: function (b) { delete FARM.calc[b.dataset.id]; render(true); var i = document.querySelector('[name=calc_kg]'); if (i) i.focus(); },
   farmNewCrop: function () { openDialog('Start new crop', FARM.cropForm(FARM.data)); },
   farmApprove: function (b) { save('farmDecide', FARM.entry(b.dataset.row, 'Approved'), null, b); },
   farmReject: function (b) { var c = FARM.entry(b.dataset.row, 'Rejected'); openDialog('Reject this cost', '<form class="stack" data-submit="farmDecide">' + Object.keys(c).map(function (k) { return '<input type="hidden" name="' + k + '" value="' + esc(c[k]) + '">'; }).join('') + '<p><b>' + taka(c.a) + '</b> for ' + esc(c.i) + ' will not count in any total. The row stays in the sheet.</p>' + area('Reason', 'why', '', 'required maxlength="500"') + '<p class="error" role="alert"></p><div class="actions"><button class="btn danger">Reject cost</button></div></form>'); }
 };
 FARM.entry = function (row, decision) { var c = FARM.data.costs.filter(function (x) { return x.row === Number(row); })[0]; return { row: c.row, c: c.c, d: c.d, a: c.a, i: c.i, decision: decision }; };
 document.addEventListener('input', function (e) {
-  if (e.target.name === 'price' && e.target.dataset.crop) { FARM.f.price = e.target.value; document.getElementById('even').textContent = FARM.outcome(FARM.plan(FARM.data.cycles.filter(function (c) { return c.id === e.target.dataset.crop; })[0]), Number(e.target.value)); }
+  var card = /^calc_/.test(e.target.name || '') && e.target.closest('#calc');
+  if (card) { var v = FARM.calc[card.dataset.crop]; v[e.target.name.slice(5)] = e.target.value; document.getElementById('calcout').innerHTML = FARM.answers(v); }
   var form = e.target.form;
   if (form && form.dataset.submit === 'farmSale' && /^(kg|amount)$/.test(e.target.name)) { var kg = Number(form.elements.kg.value), a = Number(form.elements.amount.value); document.getElementById('perkg').textContent = kg > 0 && a > 0 ? 'That is ' + taka(a / kg) + ' per kg.' : 'The price per kg is worked out for you.'; }
 });

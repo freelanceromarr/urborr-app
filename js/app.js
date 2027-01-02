@@ -5,7 +5,7 @@ function role() { return S.me.role === 'CEO' ? CEO : MEMBER; }
 
 /* ---- Sign in ---- */
 function loginScreen(message) {
-  S = null; FARM.data = null; FARM.f = null; FARM.error = ''; closeDialog();
+  S = null; FARM.data = null; FARM.calc = {}; FARM.calcCrop = ''; FARM.f = null; FARM.error = ''; closeDialog();
   app.innerHTML = '<div class="login"><div class="brand">URBORR</div><main><h1>Sign in to your team</h1><p class="muted">Use the Google email your CEO registered for you.</p><div id="google"></div><p class="error" role="alert">' + esc(message || '') + '</p><p class="muted small">Can\'t get in? Ask the CEO to add your email to the team list. <a href="privacy.html">Privacy</a></p></main></div>';
   if (!API.configured()) { loginError('Setup is not finished. Add the two addresses to js/config.js.'); return; }
   loadGoogle();
@@ -145,10 +145,11 @@ document.addEventListener('change', function (e) {
   if (kind === 'task') MEMBER.taskId = e.target.value;
   if (kind === 'week') MEMBER.week = e.target.value;
   if (kind === 'farm') {
-    FARM.f[name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; FARM.f.price = '';
+    FARM.f[name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (name === 'season') FARM.f.sel = [];
     if (FARM.f.from && FARM.f.to && FARM.f.from > FARM.f.to) FARM.f[name === 'from' ? 'to' : 'from'] = FARM.f[name];
   }
+  if (kind === 'farm-calc') FARM.calcCrop = e.target.value;
   if (kind === 'farm-approvals') FARM.pendingCrop = e.target.value;
   if (kind === 'ceo' && CEO.form) { // Redraw only the list, so a half-written task is not lost.
     var tmp = document.createElement('div'); CEO.form = false; tmp.innerHTML = CEO.tasks(S); CEO.form = true;
