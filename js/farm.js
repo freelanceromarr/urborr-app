@@ -6,9 +6,9 @@ var FARM = {
   waiting: function () { return this.data && this.data.full ? this.data.costs.filter(function (c) { return c.s === 'Pending'; }) : []; },
   nav: function (s) {
     if (!s.me.farm) return [['farm-add', 'Add entry']];
-    var n = [['farm', 'Crop analysis', 0, 'Analysis'], ['farm-crops', 'Crops and budgets', 0, 'Crops'], ['farm-add', 'Add entry', 0, 'Add']];
-    if (s.me.role === 'CEO') n.push(['farm-approvals', 'Approvals', this.waiting().length]);
-    return n.concat([['farm-fund', 'Fund and partners', 0, 'Fund']]);
+    var n = [['farm', 'Crop analysis', 0, 'Analysis'], ['farm-crops', 'Crops and budgets', 0, 'Crops']];
+    // Partners only look: the backend refuses their changes too.
+    return s.me.role !== 'CEO' ? n : n.concat([['farm-add', 'Add entry', 0, 'Add'], ['farm-approvals', 'Approvals', this.waiting().length], ['farm-fund', 'Fund and partners', 0, 'Fund']]);
   },
   load: async function () {
     if (FARM.loading) return;
@@ -120,7 +120,7 @@ var FARM = {
     if (!c) return T.crops(s, d);
     var r = T.totals(c, T.blank()), boss = s.me.role === 'CEO', latest = d.costs.filter(function (x) { return x.c === c.id; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 8), sales = r.sales.slice().sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 8);
     var tasks = s.tasks.filter(function (t) { return String(t.category).toLowerCase() === c.name.toLowerCase() && t.status !== 'Cancelled'; });
-    return head(T.title(c), c.id + ', ' + c.season + ' ' + c.year + (c.start ? '. Started ' + day(c.start) + ', ' + T.days(c) + (c.end ? ' in total' : ' ago') : ''), '<div class="actions"><button type="button" class="btn plain" data-do="farmAnalyse" data-id="' + esc(c.id) + '">Analyse</button><a class="btn" href="#farm-add">Add entry</a></div>') +
+    return head(T.title(c), c.id + ', ' + c.season + ' ' + c.year + (c.start ? '. Started ' + day(c.start) + ', ' + T.days(c) + (c.end ? ' in total' : ' ago') : ''), '<div class="actions"><button type="button" class="btn plain" data-do="farmAnalyse" data-id="' + esc(c.id) + '">Analyse</button>' + (boss ? '<a class="btn" href="#farm-add">Add entry</a>' : '') + '</div>') +
       '<section class="stats">' + stat(c.status || '-', 'Stage') + stat(taka(r.direct), 'Spent on this crop') + stat(taka(r.share), 'Share of farm costs') + stat(taka(r.sold), 'Sold') + stat(taka(r.res, 1), r.res >= 0 ? 'Profit' : 'Loss so far', r.res < 0) + stat(r.budget ? Math.round(r.direct / r.budget * 100) + '%' : '-', 'Budget used') + '</section>' +
       '<div class="split"><section class="card wide"><h2>Budget by category</h2>' + table(['Category', 'Budget', 'Spent', 'Left', 'Used'], T.budget(c).map(function (b) { var p = b.b ? Math.round(b.a / b.b * 100) : 0; return [esc(b.k), b.b ? taka(b.b) : '-', taka(b.a), !b.b ? '-' : b.a > b.b ? '<span class="late">' + taka(b.a - b.b) + ' over</span>' : taka(b.b - b.a), b.b ? '<b>' + p + '%</b>' + meter(p) : 'No budget']; }), 'No costs or budget yet.') + '</section>' +
       '<div class="stack"><section class="card"><h2>Work on this crop</h2>' + (tasks.length ? tasks.slice(0, 6).map(function (t) { return '<div class="work"><div class="between"><strong>' + esc(t.title) + '</strong>' + chip(t.status) + '</div><div class="pct">' + bar(t.pct, t.status) + '<b>' + t.pct + '%</b></div></div>'; }).join('') : '<p class="muted">No tasks use the category ' + esc(c.name) + ' yet.</p>') + (boss ? '<p class="gap"><button type="button" class="btn plain" data-do="farmTask" data-name="' + esc(c.name) + '">Create task for ' + esc(c.name) + '</button></p>' : '') + '</section>' +
