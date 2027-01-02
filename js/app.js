@@ -5,7 +5,7 @@ function role() { return S.me.role === 'CEO' ? CEO : MEMBER; }
 
 /* ---- Sign in ---- */
 function loginScreen(message) {
-  S = null; closeDialog();
+  S = null; FARM.data = null; FARM.f = null; FARM.error = ''; closeDialog();
   app.innerHTML = '<div class="login"><div class="brand">URBORR</div><main><h1>Sign in to your team</h1><p class="muted">Use the Google email your CEO registered for you.</p><div id="google"></div><p class="error" role="alert">' + esc(message || '') + '</p><p class="muted small">Can\'t get in? Ask the CEO to add your email to the team list. <a href="privacy.html">Privacy</a></p></main></div>';
   if (!API.configured()) { loginError('Setup is not finished. Add the two addresses to js/config.js.'); return; }
   loadGoogle();
@@ -32,13 +32,15 @@ async function signIn(r) {
 
 /* ---- Drawing the page ---- */
 function render(keepScroll) {
-  var R = role(), nav = R.nav(S), name = location.hash.slice(1);
-  if (!nav.some(function (n) { return n[0] === name; }) && !(R === CEO && (name === 'profile' || name === 'teamwork'))) name = nav[0][0];
-  var current = R === CEO && name === 'profile' ? 'team' : name === 'teamwork' ? 'dashboard' : name;
+  var name = location.hash.slice(1), farm = name.indexOf('farm') === 0, R = role(), nav = farm ? FARM.nav(S) : R.nav(S);
+  if (!nav.some(function (n) { return n[0] === name; }) && !(!farm && R === CEO && (name === 'profile' || name === 'teamwork')) && !(farm && S.me.farm && name === 'farm-crop')) name = nav[0][0];
+  var current = R === CEO && name === 'profile' ? 'team' : name === 'teamwork' ? 'dashboard' : name === 'farm-crop' ? 'farm-crops' : name;
   var links = function (short) { return nav.filter(function (n) { return !short || n[0] !== 'alerts'; }).map(function (n) { return '<a href="#' + n[0] + '"' + (n[0] === current ? ' aria-current="page"' : '') + '><span>' + esc(short ? n[3] || n[1] : n[1]) + '</span>' + (n[2] ? '<em>' + n[2] + '</em>' : '') + '</a>'; }).join(''); };
-  app.innerHTML = '<div class="shell"><aside><div class="logo"><div class="brand">URBORR</div><small>Team tasks</small></div><nav aria-label="Main">' + links() + '</nav><div class="who">' + nav.filter(function (n) { return n[0] === 'alerts'; }).map(function (n) { return '<a class="bell" href="#alerts">Alerts' + (n[2] ? ' (' + n[2] + ')' : '') + '</a>'; }).join('') + '<strong>' + esc(S.me.name) + '</strong><button type="button" class="link" data-do="signOut">Sign out</button></div></aside><main id="main">' + R[name](S) + '</main><nav class="bottom" aria-label="Main, phone">' + links(1) + '</nav></div>';
+  app.innerHTML = '<div class="shell"><aside><div class="logo"><div class="brand">URBORR</div><small>' + (farm ? 'Farm finance' : 'Team tasks') + '</small></div><div class="switch" role="group" aria-label="Section"><a href="#' + R.nav(S)[0][0] + '"' + (farm ? '' : ' aria-current="true"') + '>Team</a><a href="#' + FARM.nav(S)[0][0] + '"' + (farm ? ' aria-current="true"' : '') + '>Farm</a></div><nav aria-label="Main">' + links() + '</nav><div class="who">' + R.nav(S).filter(function (n) { return n[0] === 'alerts'; }).map(function (n) { return '<a class="bell" href="#alerts">Alerts' + (n[2] ? ' (' + n[2] + ')' : '') + '</a>'; }).join('') + '<strong>' + esc(S.me.name) + '</strong><button type="button" class="link" data-do="signOut">Sign out</button></div></aside><main id="main">' + (farm ? FARM.draw(S, name) : R[name](S)) + '</main><nav class="bottom" aria-label="Main, phone">' + links(1) + '</nav></div>';
   if (!keepScroll || name !== screenNow) window.scrollTo(0, 0);
+  var came = screenNow !== name;
   screenNow = name;
+  if (farm && !FARM.error && (!FARM.data || (came && Date.now() - FARM.at > 60000))) FARM.load();
   if (R === CEO && name === 'reports' && !CEO.report) loadReport();
   if ((name === 'activity' || name === 'alerts') && S.alerts.some(function (a) { return a.unread; })) API.call('markRead').then(function (d) { S = d.state; }).catch(function () { /* they stay marked as new */ });
 }
@@ -63,7 +65,8 @@ async function save(action, data, form, button) {
   try {
     var d = await API.call(action, data);
     S = d.state; CEO.report = null;
-    if (action === 'createTask') CEO.form = false;
+    if (d.result.farm) FARM.take(d.result.farm);
+    if (action === 'createTask') { CEO.form = false; CEO.draft = ''; }
     if (action === 'takeTask') MEMBER.taskId = data.taskId;
     closeDialog(); render(true); toast(d.result.message);
     return true;
@@ -82,7 +85,7 @@ var DO = {
   closeDialog: closeDialog,
   signOut: function () { API.call('logout').catch(function () { /* the session also ends by itself */ }); API.keep(null); if (window.google && google.accounts) google.accounts.id.disableAutoSelect(); loginScreen(); },
   newTask: function () { CEO.form = true; if (screenNow === 'tasks') render(); else location.hash = 'tasks'; },
-  hideTaskForm: function () { CEO.form = false; render(); },
+  hideTaskForm: function () { CEO.form = false; CEO.draft = ''; render(); },
   openTask: async function (b) {
     try { var d = (await API.call('taskDetails', { taskId: b.dataset.id })).result; openDialog(d.task.title, CEO.taskDialog(S, d.task, d.updates)); } catch (e) { problem(e); }
   },
@@ -106,6 +109,7 @@ var DO = {
   release: function (b) { openDialog('Release this task', MEMBER.reasonDialog('releaseTask', byId(S.tasks, b.dataset.id), 'Why are you giving it back?', 'Release task', '<p>The task goes back to the board at 0%, unless others are working on it too. Your history is kept.</p>')); },
   step: function (b) { setPct(Number(b.dataset.value)); }
 };
+Object.keys(FARM_DO).forEach(function (k) { DO[k] = FARM_DO[k]; });
 function confirmBox(title, text, action, id, button) { openDialog(title, '<form class="stack" data-submit="' + action + '"><input type="hidden" name="taskId" value="' + esc(id) + '"><p>' + esc(text) + '</p><p class="error" role="alert"></p><div class="actions"><button class="btn danger">' + esc(button) + '</button><button type="button" class="btn plain" data-do="closeDialog">Keep it</button></div></form>'); }
 function setPct(v, from) {
   if (!isFinite(v)) return;
@@ -140,6 +144,12 @@ document.addEventListener('change', function (e) {
   if (kind === 'member') MEMBER.filters[name] = e.target.value;
   if (kind === 'task') MEMBER.taskId = e.target.value;
   if (kind === 'week') MEMBER.week = e.target.value;
+  if (kind === 'farm') {
+    FARM.f[name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; FARM.f.price = '';
+    if (name === 'season') FARM.f.sel = [];
+    if (FARM.f.from && FARM.f.to && FARM.f.from > FARM.f.to) FARM.f[name === 'from' ? 'to' : 'from'] = FARM.f[name];
+  }
+  if (kind === 'farm-approvals') FARM.pendingCrop = e.target.value;
   if (kind === 'ceo' && CEO.form) { // Redraw only the list, so a half-written task is not lost.
     var tmp = document.createElement('div'); CEO.form = false; tmp.innerHTML = CEO.tasks(S); CEO.form = true;
     box.closest('section').replaceWith(tmp.querySelector('[data-filters]').closest('section'));

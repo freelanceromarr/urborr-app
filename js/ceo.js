@@ -4,7 +4,7 @@ var CEO = {
     var waiting = s.requests.filter(function (r) { return r.status === 'Pending'; }).length;
     return [['dashboard', 'Dashboard', 0, 'Home'], ['tasks', 'Tasks'], ['review', 'Review work', s.pending.length, 'Review'], ['team', 'Team and requests', waiting, 'Team'], ['reports', 'Reports'], ['activity', 'Activity', s.alerts.filter(function (a) { return a.unread; }).length]];
   },
-  filters: { status: '', category: '', priority: '', member: '' }, form: false, report: null, reportFilters: null,
+  filters: { status: '', category: '', priority: '', member: '' }, form: false, draft: '', report: null, reportFilters: null,
 
   teamwork: function (s) { return head('Team progress', 'This is what every member sees', '<a class="btn plain" href="#dashboard">Back to dashboard</a>') + teamView(s); },
   profileId: null,
@@ -37,7 +37,7 @@ var CEO = {
   },
 
   taskForm: function (s, t) {
-    var x = t || { priority: 'Medium', hours: '', collab: false }, cats = {};
+    var x = t || { priority: 'Medium', hours: '', collab: false, category: this.draft || '' }, cats = {};
     ['Video', 'Design', 'Farm', 'Planning', 'Finance'].concat(s.tasks.map(function (k) { return k.category; })).forEach(function (c) { cats[c] = 1; });
     var people = [['', 'Leave open on the task board']].concat(s.members.filter(function (m) { return m.role === 'Member' && m.status === 'Active'; }).map(function (m) { return [m.id, m.name + (m.capacity.declared ? ' (' + m.capacity.remaining + ' h free)' : ' (hours not set)')]; }));
     return '<form data-submit="' + (t ? 'updateTask' : 'createTask') + '" class="stack">' + (t ? '<input type="hidden" name="taskId" value="' + esc(t.id) + '">' : '') + '<div class="grid">' +
@@ -80,12 +80,12 @@ var CEO = {
     return head('Team and requests', plural(s.members.filter(function (m) { return m.status === 'Active'; }).length, 'active account') + ', ' + plural(waiting.length, 'request') + ' waiting') +
       '<section class="card"><h2>Requests</h2>' + (waiting.length ? waiting.map(function (r) { return '<div class="row"><div class="grow"><strong>' + esc(r.type) + ': ' + esc(r.title) + '</strong><div>' + esc(text[r.type](r)) + '</div><div class="muted">Reason: ' + esc(r.reason) + '</div></div><div class="actions"><button type="button" class="btn" data-do="decide" data-id="' + esc(r.id) + '" data-value="Approved">Approve</button><button type="button" class="btn plain" data-do="decide" data-id="' + esc(r.id) + '" data-value="Declined">Decline</button></div></div>'; }).join('') : '<p class="muted">No requests waiting.</p>') +
       (old.length ? '<details><summary>Earlier requests</summary>' + table(['Request', 'Member', 'Reason', 'Result'], old.map(function (r) { return [esc(r.type) + ': ' + esc(r.title), esc(r.member), esc(r.reason), esc(r.status)]; })) + '</details>' : '') + '</section>' +
-      '<section class="card"><h2>Members</h2>' + table(['Name', 'Owes', 'Email', 'Department', 'Role', 'Account', 'Next week', ''], s.members.map(function (m) { return [CEO.nameLink(m), m.role === 'CEO' ? '-' : '<span class="' + (m.stats.owed ? 'late' : '') + '">' + money(m.stats.owed) + '</span>', esc(m.email), esc(m.department), m.role === 'CEO' ? 'CEO' : 'Team member', esc(m.status), m.role === 'CEO' ? '-' : m.nextWeek === null ? 'Not sent' : m.nextWeek + ' h', '<button type="button" class="link" data-do="editMember" data-id="' + esc(m.id) + '" aria-label="Edit ' + esc(m.name) + '">Edit</button>']; })) + '</section>' +
+      '<section class="card"><h2>Members</h2>' + table(['Name', 'Owes', 'Email', 'Department', 'Role', 'Account', 'Next week', ''], s.members.map(function (m) { return [CEO.nameLink(m), m.role === 'CEO' ? '-' : '<span class="' + (m.stats.owed ? 'late' : '') + '">' + money(m.stats.owed) + '</span>', esc(m.email), esc(m.department), m.role === 'CEO' ? 'CEO' : 'Team member' + (m.farm ? '<div class="muted small">Sees farm money</div>' : ''), esc(m.status), m.role === 'CEO' ? '-' : m.nextWeek === null ? 'Not sent' : m.nextWeek + ' h', '<button type="button" class="link" data-do="editMember" data-id="' + esc(m.id) + '" aria-label="Edit ' + esc(m.name) + '">Edit</button>']; })) + '</section>' +
       '<section class="card"><h2>Add a member</h2><p class="muted">Only emails on this list can sign in.</p>' + this.memberForm() + '</section>';
   },
   memberForm: function (m) {
     var x = m || { role: 'Member', status: 'Active' };
-    return '<form class="stack" data-submit="' + (m ? 'updateMember' : 'addMember') + '">' + (m ? '<input type="hidden" name="memberId" value="' + esc(m.id) + '">' : '') + '<div class="grid tight">' + input('Full name', 'name', x.name, 'required maxlength="100"') + input('Google email', 'email', x.email, 'type="email" required') + input('Department', 'department', x.department, 'required maxlength="60"') + select('Role', 'role', [['Member', 'Team member'], ['CEO', 'CEO']], x.role) + (m ? select('Account', 'status', ['Active', 'Inactive'], x.status) : '') + '</div><p class="error" role="alert"></p><div class="actions"><button class="btn">' + (m ? 'Save changes' : 'Add member') + '</button></div></form>';
+    return '<form class="stack" data-submit="' + (m ? 'updateMember' : 'addMember') + '">' + (m ? '<input type="hidden" name="memberId" value="' + esc(m.id) + '">' : '') + '<div class="grid tight">' + input('Full name', 'name', x.name, 'required maxlength="100"') + input('Google email', 'email', x.email, 'type="email" required') + input('Department', 'department', x.department, 'required maxlength="60"') + select('Role', 'role', [['Member', 'Team member'], ['CEO', 'CEO']], x.role) + (m ? select('Account', 'status', ['Active', 'Inactive'], x.status) : '') + '</div>' + (m && m.role === 'Member' ? '<label class="check"><input type="checkbox" name="farm"' + (m.farm ? ' checked' : '') + '>Can see farm money (costs, profit and partner investments)</label>' : '') + '<p class="error" role="alert"></p><div class="actions"><button class="btn">' + (m ? 'Save changes' : 'Add member') + '</button></div></form>';
   },
 
   reports: function (s) {
